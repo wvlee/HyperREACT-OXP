@@ -61,6 +61,43 @@
   }
   input:focus { outline: 2px solid var(--navy); outline-offset: 1px; }
   .unit { color: var(--muted); font-size: 0.85rem; margin-top: 4px; display: block; }
+  /* The date fields are built here rather than with the browser's own date
+     input, whose calendar follows the language of the computer. */
+  .datefield { position: relative; display: grid; grid-template-columns: 1fr auto; gap: 6px; }
+  .datefield .unit { grid-column: 1 / -1; }
+  .calbtn {
+    margin: 0; padding: 0 10px; font-size: 1rem; line-height: 1; background: #fff;
+    color: var(--ink); border: 1px solid var(--line); border-radius: 6px; cursor: pointer;
+  }
+  .calbtn:hover { background: #eef2fb; }
+  .calendar {
+    position: absolute; top: calc(100% - 18px); right: 0; z-index: 10; width: 266px;
+    background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 10px;
+    box-shadow: 0 10px 24px rgba(20, 24, 58, 0.16);
+  }
+  .calendar .head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+  .calendar .head span { font-weight: 600; }
+  .calendar .nav {
+    margin: 0; padding: 2px 9px; font-size: 0.95rem; background: #fff; color: var(--navy);
+    border: 1px solid var(--line); border-radius: 6px; font-weight: 600;
+  }
+  .calendar .nav:hover { background: #eef2fb; }
+  .calendar table { width: 100%; border-collapse: collapse; }
+  .calendar th { font-size: 0.75rem; color: var(--muted); font-weight: 600; padding-bottom: 4px; }
+  .calendar td { padding: 1px; }
+  .calendar td button {
+    margin: 0; width: 100%; padding: 5px 0; font-size: 0.9rem; font-weight: 400;
+    background: #fff; color: var(--ink); border: none; border-radius: 5px;
+  }
+  .calendar td button:hover { background: #eef2fb; }
+  .calendar td button.other { color: #a8adbd; }
+  .calendar td button.chosen { background: var(--navy); color: #fff; font-weight: 600; }
+  .calendar .foot { display: flex; justify-content: space-between; margin-top: 6px; }
+  .calendar .foot button {
+    margin: 0; padding: 4px 8px; font-size: 0.82rem; font-weight: 500;
+    background: none; color: var(--blue); border: none;
+  }
+  .calendar .foot button:hover { text-decoration: underline; }
   button {
     display: block; margin: 20px auto 0; padding: 11px 36px; font-size: 1rem;
     font-family: inherit; font-weight: 600; color: #fff; background: var(--navy);
@@ -127,13 +164,19 @@
         <label class="label" for="admin">Oxaliplatin administration date
           <span class="hint">Scheduled date of the administration being assessed.</span>
         </label>
-        <div><input id="admin" type="date"></div>
+        <div class="datefield">
+          <input id="admin" type="text" inputmode="numeric" autocomplete="off" placeholder="YYYY-MM-DD" maxlength="10">
+          <button type="button" class="calbtn" data-for="admin" aria-label="Open calendar">&#128197;</button>
+        </div>
       </div>
       <div class="field">
         <label class="label" for="prior">Prior oxaliplatin administration date
           <span class="hint">Date of the most recent previous administration.</span>
         </label>
-        <div><input id="prior" type="date"></div>
+        <div class="datefield">
+          <input id="prior" type="text" inputmode="numeric" autocomplete="off" placeholder="YYYY-MM-DD" maxlength="10">
+          <button type="button" class="calbtn" data-for="prior" aria-label="Open calendar">&#128197;</button>
+        </div>
       </div>
       <div class="field">
         <label class="label" for="wbc">White blood cell count
@@ -231,11 +274,149 @@ function absoluteBasophilCount(wbc, basophilPct) {
 }
 
 function parseDate(value) {
-  if (!value) return null;
-  const parts = value.split("-").map(Number);
-  if (parts.length !== 3 || parts.some(Number.isNaN)) return null;
-  return Date.UTC(parts[0], parts[1] - 1, parts[2]);
+  const match = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec((value || "").trim());
+  if (!match) return null;
+  const [year, month, day] = match.slice(1).map(Number);
+  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+  const stamp = Date.UTC(year, month - 1, day);
+  const back = new Date(stamp);
+  // Date.UTC rolls 2024-02-31 over into March, so compare the parts back.
+  if (back.getUTCFullYear() !== year || back.getUTCMonth() !== month - 1 || back.getUTCDate() !== day) {
+    return null;
+  }
+  return stamp;
 }
+
+const MONTH_NAMES = ["January", "February", "March", "April", "May", "June",
+  "July", "August", "September", "October", "November", "December"];
+const WEEKDAY_NAMES = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
+
+function pad(number) {
+  return String(number).padStart(2, "0");
+}
+
+function formatDate(stamp) {
+  const date = new Date(stamp);
+  return date.getUTCFullYear() + "-" + pad(date.getUTCMonth() + 1) + "-" + pad(date.getUTCDate());
+}
+
+function closeCalendar() {
+  const open = document.querySelector(".calendar");
+  if (open) open.remove();
+}
+
+function buildCalendar(input, shownYear, shownMonth) {
+  const chosen = parseDate(input.value);
+  const popup = document.createElement("div");
+  popup.className = "calendar";
+
+  const head = document.createElement("div");
+  head.className = "head";
+  const back = document.createElement("button");
+  back.type = "button";
+  back.className = "nav";
+  back.textContent = "\u2039";
+  back.setAttribute("aria-label", "Previous month");
+  const title = document.createElement("span");
+  title.textContent = MONTH_NAMES[shownMonth] + " " + shownYear;
+  const forward = document.createElement("button");
+  forward.type = "button";
+  forward.className = "nav";
+  forward.textContent = "\u203a";
+  forward.setAttribute("aria-label", "Next month");
+  head.append(back, title, forward);
+
+  const table = document.createElement("table");
+  const header = document.createElement("tr");
+  for (const name of WEEKDAY_NAMES) {
+    const cell = document.createElement("th");
+    cell.textContent = name;
+    header.append(cell);
+  }
+  const body = document.createElement("tbody");
+  body.append(header);
+
+  const firstWeekday = new Date(Date.UTC(shownYear, shownMonth, 1)).getUTCDay();
+  const start = Date.UTC(shownYear, shownMonth, 1 - firstWeekday);
+  for (let week = 0; week < 6; week++) {
+    const row = document.createElement("tr");
+    for (let day = 0; day < 7; day++) {
+      const stamp = start + (week * 7 + day) * 86400000;
+      const date = new Date(stamp);
+      const cell = document.createElement("td");
+      const pick = document.createElement("button");
+      pick.type = "button";
+      pick.textContent = String(date.getUTCDate());
+      if (date.getUTCMonth() !== shownMonth) pick.className = "other";
+      if (chosen === stamp) pick.className = "chosen";
+      pick.addEventListener("click", function () {
+        input.value = formatDate(stamp);
+        closeCalendar();
+        input.focus();
+      });
+      cell.append(pick);
+      row.append(cell);
+    }
+    body.append(row);
+  }
+  table.append(body);
+
+  const foot = document.createElement("div");
+  foot.className = "foot";
+  const today = document.createElement("button");
+  today.type = "button";
+  today.textContent = "Today";
+  today.addEventListener("click", function () {
+    const now = new Date();
+    input.value = formatDate(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
+    closeCalendar();
+    input.focus();
+  });
+  const clear = document.createElement("button");
+  clear.type = "button";
+  clear.textContent = "Clear";
+  clear.addEventListener("click", function () {
+    input.value = "";
+    closeCalendar();
+    input.focus();
+  });
+  foot.append(today, clear);
+
+  const step = function (months) {
+    const moved = new Date(Date.UTC(shownYear, shownMonth + months, 1));
+    popup.replaceWith(buildCalendar(input, moved.getUTCFullYear(), moved.getUTCMonth()));
+  };
+  back.addEventListener("click", function () { step(-1); });
+  forward.addEventListener("click", function () { step(1); });
+
+  popup.append(head, table, foot);
+  return popup;
+}
+
+function toggleCalendar(button) {
+  const field = button.parentElement;
+  const alreadyOpen = field.querySelector(".calendar");
+  closeCalendar();
+  if (alreadyOpen) return;
+  const input = document.getElementById(button.dataset.for);
+  const chosen = parseDate(input.value);
+  const shown = chosen === null ? new Date() : new Date(chosen);
+  const year = chosen === null ? shown.getFullYear() : shown.getUTCFullYear();
+  const month = chosen === null ? shown.getMonth() : shown.getUTCMonth();
+  field.append(buildCalendar(input, year, month));
+}
+
+for (const button of document.querySelectorAll(".calbtn")) {
+  button.addEventListener("click", function () { toggleCalendar(button); });
+}
+
+document.addEventListener("click", function (event) {
+  if (!event.target.closest(".datefield")) closeCalendar();
+});
+
+document.addEventListener("keydown", function (event) {
+  if (event.key === "Escape") closeCalendar();
+});
 
 function buildInput(form) {
   const cycle = form.cycle === "" ? null : Number(form.cycle);
@@ -244,6 +425,9 @@ function buildInput(form) {
   const admin = parseDate(form.admin);
   const prior = parseDate(form.prior);
 
+  if ((form.admin && admin === null) || (form.prior && prior === null)) {
+    throw new Error("Enter each date as YYYY-MM-DD, for example 2024-08-09.");
+  }
   if (cycle === null || wbc === null || basophil === null || admin === null || prior === null) {
     throw new Error("All five fields are required.");
   }
