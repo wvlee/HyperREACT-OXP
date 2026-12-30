@@ -1,0 +1,697 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HyperREACT-OXP</title>
+<style>
+  /* DM Sans, SIL Open Font License 1.1 (web/fonts/OFL.txt). The latin subset
+     is embedded at build time so the page keeps working offline. */
+  @font-face {
+    font-family: "DM Sans";
+    src: url(__FONT_DM_SANS__) format("woff2");
+    font-weight: 100 1000;
+    font-style: normal;
+    font-display: swap;
+  }
+  :root {
+    --navy: #1a3a8f;
+    --navy-dark: #122a6b;
+    --red: #c0272d;
+    --blue: #1a53c0;
+    --ink: #1b1b1f;
+    --muted: #5c6070;
+    --line: #d7dae3;
+    --bg: #f4f6fa;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 32px 16px 64px;
+    font-family: "DM Sans", system-ui, "Segoe UI", Helvetica, Arial, sans-serif;
+    color: var(--ink);
+    background: var(--bg);
+    line-height: 1.55;
+  }
+  main { max-width: 980px; margin: 0 auto; }
+  header { text-align: center; margin-bottom: 24px; }
+  h1 { font-size: 2.1rem; margin: 0; color: var(--navy); letter-spacing: -0.02em; }
+  h1 span { color: #15914f; }
+  .subtitle { color: var(--muted); margin-top: 4px; font-size: 0.95rem; }
+  .card {
+    background: #fff;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 24px;
+    margin-bottom: 20px;
+  }
+  .notice { border: 2px solid var(--navy); background: #eef2fb; }
+  .notice p { margin: 0 0 10px; }
+  .notice p:last-child { margin-bottom: 0; }
+  h2 { font-size: 1.1rem; margin: 0 0 16px; color: var(--navy); }
+  .choices { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .choice {
+    display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: start;
+    border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; cursor: pointer;
+  }
+  .choice:has(input:checked) { border-color: var(--navy); background: #eef2fb; }
+  .choice input { width: auto; margin-top: 3px; accent-color: var(--navy); }
+  .choice b { display: block; }
+  .choice small { color: var(--muted); display: block; margin-top: 3px; line-height: 1.4; }
+  /* Rows of the entry table: label, this cycle, previous cycle. */
+  /* Cells of one row stretch to the same height, so the dividing lines
+     between rows run straight across all three columns. */
+  .grid { display: grid; grid-template-columns: 1fr 190px 190px; gap: 0 16px; align-items: stretch; }
+  .colhead { color: var(--navy); font-weight: 600; font-size: 0.9rem; padding: 0 0 6px;
+             border-bottom: 1px solid var(--line); }
+  .rowlabel, .cell { display: flex; flex-direction: column; align-items: stretch;
+                     padding: 14px 0; border-bottom: 1px solid var(--line); }
+  .rowlabel { justify-content: flex-start; }
+  .grid > :nth-last-child(-n+3) { border-bottom: none; }
+  .derived {
+    display: block; padding: 8px 10px; border: 1px dashed var(--line); border-radius: 6px;
+    background: #f8f9fc; color: var(--muted); font-size: 1rem;
+  }
+  .grid.single .prev input { opacity: 0.45; }
+  .label { font-weight: 600; }
+  .hint { color: var(--muted); font-size: 0.85rem; font-weight: 400; display: block; margin-top: 2px; }
+  input {
+    width: 100%; padding: 8px 10px; font-size: 1rem; font-family: inherit;
+    border: 1px solid var(--line); border-radius: 6px; background: #fff; color: var(--ink);
+  }
+  input:focus { outline: 2px solid var(--navy); outline-offset: 1px; }
+  .unit { color: var(--muted); font-size: 0.85rem; margin-top: 4px; display: block; }
+  .cell .unit { margin-bottom: 0; }
+  /* The date fields are built here rather than with the browser's own date
+     input, whose calendar follows the language of the computer. */
+  .datefield { position: relative; display: grid; grid-template-columns: 1fr auto; gap: 6px; }
+  .datefield .unit { grid-column: 1 / -1; }
+  .calbtn {
+    margin: 0; padding: 0 10px; font-size: 1rem; line-height: 1; background: #fff;
+    color: var(--ink); border: 1px solid var(--line); border-radius: 6px; cursor: pointer;
+  }
+  .calbtn:hover { background: #eef2fb; }
+  .calendar {
+    position: absolute; top: calc(100% - 18px); right: 0; z-index: 10; width: 266px;
+    background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 10px;
+    box-shadow: 0 10px 24px rgba(20, 24, 58, 0.16);
+  }
+  .calendar .head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+  .calendar .head span { font-weight: 600; }
+  .calendar .nav {
+    margin: 0; padding: 2px 9px; font-size: 0.95rem; background: #fff; color: var(--navy);
+    border: 1px solid var(--line); border-radius: 6px; font-weight: 600;
+  }
+  .calendar .nav:hover { background: #eef2fb; }
+  .calendar table { width: 100%; border-collapse: collapse; }
+  .calendar th { font-size: 0.75rem; color: var(--muted); font-weight: 600; padding-bottom: 4px; }
+  .calendar td { padding: 1px; }
+  .calendar td button {
+    margin: 0; width: 100%; padding: 5px 0; font-size: 0.9rem; font-weight: 400;
+    background: #fff; color: var(--ink); border: none; border-radius: 5px;
+  }
+  .calendar td button:hover { background: #eef2fb; }
+  .calendar td button.other { color: #a8adbd; }
+  .calendar td button.chosen { background: var(--navy); color: #fff; font-weight: 600; }
+  .calendar .foot { display: flex; justify-content: space-between; margin-top: 6px; }
+  .calendar .foot button {
+    margin: 0; padding: 4px 8px; font-size: 0.82rem; font-weight: 500;
+    background: none; color: var(--blue); border: none;
+  }
+  .calendar .foot button:hover { text-decoration: underline; }
+  button {
+    display: block; margin: 20px auto 0; padding: 11px 36px; font-size: 1rem;
+    font-family: inherit; font-weight: 600; color: #fff; background: var(--navy);
+    border: none; border-radius: 6px; cursor: pointer;
+  }
+  button:hover { background: var(--navy-dark); }
+  .error { color: var(--red); font-weight: 600; margin-top: 16px; text-align: center; }
+  .warn { border: 2px solid var(--navy); background: #eef2fb; border-radius: 8px;
+          padding: 12px 16px; margin-top: 16px; }
+  .results { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 24px; }
+  .panel-title {
+    background: var(--navy); color: #fff; border-radius: 6px; padding: 8px;
+    text-align: center; font-weight: 600; margin-bottom: 16px;
+  }
+  .score { font-size: 3.4rem; font-weight: 700; line-height: 1; text-align: center; }
+  .score-unit { font-size: 1rem; font-weight: 400; color: var(--muted); }
+  .group { font-size: 1.5rem; font-weight: 700; text-align: center; margin-top: 8px; }
+  .meter { height: 14px; border-radius: 7px; margin: 18px 0 8px;
+           background: linear-gradient(90deg, #2e9e5b, #e8c83c, #c0272d); position: relative; }
+  .needle { position: absolute; top: -5px; width: 3px; height: 24px; background: var(--ink); }
+  .scale { display: flex; justify-content: space-between; color: var(--muted); font-size: 0.8rem; }
+  .factor { margin-bottom: 18px; }
+  .factor .name { font-weight: 600; }
+  .factor .value { font-size: 1.35rem; font-weight: 700; }
+  .factor .rule { color: var(--muted); font-size: 0.82rem; }
+  .high { color: var(--red); }
+  .low { color: var(--blue); }
+  ul { margin: 0; padding-left: 20px; }
+  li { margin-bottom: 10px; }
+  footer { color: var(--muted); font-size: 0.82rem; text-align: center; }
+  footer p { margin: 4px 0; }
+  .hidden { display: none; }
+  @media (max-width: 760px) {
+    .results { grid-template-columns: 1fr; }
+    .field { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1><span>Hyper</span>REACT-OXP</h1>
+    <p class="subtitle">Hypersensitivity Risk Evaluation Associated with ChemoTherapy: Oxaliplatin</p>
+  </header>
+
+  <section class="card notice">
+    <p>This software estimates the risk of an immediate hypersensitivity reaction for reference only. It does not replace clinical judgement, diagnosis or treatment, and it is not a diagnostic device. Discuss management of hypersensitivity risk with a drug allergy specialist.</p>
+    <p>Intended for adults aged 18 years or older with colorectal cancer who have received at least 3 cycles of oxaliplatin.</p>
+    <p>All calculations run in this page. No entered value is transmitted anywhere.</p>
+  </section>
+
+  <section class="card">
+    <h2>Model</h2>
+    <div class="choices">
+      <label class="choice">
+        <input type="radio" name="model" value="absolute" checked>
+        <span>
+          <b>Absolute basophil count</b>
+          <small>Final model of the manuscript. Uses the basophil count at this cycle. AUROC 0.792.</small>
+        </span>
+      </label>
+      <label class="choice">
+        <input type="radio" name="model" value="change">
+        <span>
+          <b>Change in basophil count</b>
+          <small>Exploratory post hoc model. Uses the change since the previous cycle, for consecutive cycles only. AUROC 0.793.</small>
+        </span>
+      </label>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Patient information</h2>
+    <form id="predictors" novalidate>
+      <div class="grid">
+        <div class="colhead"></div>
+        <div class="colhead">This cycle</div>
+        <div class="colhead prev">Previous cycle</div>
+
+        <div class="rowlabel">
+          <label class="label" for="cycle">Cumulative cycle of oxaliplatin administration</label>
+          <span class="hint">Administrations received so far, including the one being planned.</span>
+        </div>
+        <div class="cell">
+          <input id="cycle" type="number" min="3" max="40" step="1" inputmode="numeric">
+          <span class="unit">cycles (3 or more)</span>
+        </div>
+        <div class="cell prev">
+          <output id="priorcycle" class="derived">&mdash;</output>
+        </div>
+
+        <div class="rowlabel">
+          <label class="label" for="admin">Oxaliplatin administration date</label>
+          <span class="hint">Scheduled date of this administration, and date of the previous one.</span>
+        </div>
+        <div class="cell">
+          <div class="datefield">
+            <input id="admin" type="text" inputmode="numeric" autocomplete="off" placeholder="YYYY-MM-DD" maxlength="10">
+            <button type="button" class="calbtn" data-for="admin" aria-label="Open calendar for this cycle">&#128197;</button>
+          </div>
+        </div>
+        <div class="cell prev">
+          <div class="datefield">
+            <input id="prior" type="text" inputmode="numeric" autocomplete="off" placeholder="YYYY-MM-DD" maxlength="10">
+            <button type="button" class="calbtn" data-for="prior" aria-label="Open calendar for the previous cycle">&#128197;</button>
+          </div>
+        </div>
+
+        <div class="rowlabel">
+          <label class="label" for="wbc">White blood cell count</label>
+          <span class="hint">Most recent count before each administration.</span>
+        </div>
+        <div class="cell">
+          <input id="wbc" type="number" min="0" max="500" step="0.1" inputmode="decimal">
+          <span class="unit">&times;10<sup>3</sup>/&micro;L (reference 4.0&ndash;10.0)</span>
+        </div>
+        <div class="cell prev">
+          <input id="priorwbc" type="number" min="0" max="500" step="0.1" inputmode="decimal">
+          <span class="unit">&times;10<sup>3</sup>/&micro;L</span>
+        </div>
+
+        <div class="rowlabel">
+          <label class="label" for="basophil">Basophil proportion</label>
+          <span class="hint">From the same complete blood count as the white blood cell count.</span>
+        </div>
+        <div class="cell">
+          <input id="basophil" type="number" min="0" max="100" step="0.1" inputmode="decimal">
+          <span class="unit">% (reference 0&ndash;2)</span>
+        </div>
+        <div class="cell prev">
+          <input id="priorbasophil" type="number" min="0" max="100" step="0.1" inputmode="decimal">
+          <span class="unit">%</span>
+        </div>
+      </div>
+      <button type="submit">Predict risk</button>
+      <p id="error" class="error"></p>
+    </form>
+  </section>
+
+  <section id="output" class="card hidden">
+    <h2>Predicted hypersensitivity risk</h2>
+    <div class="results">
+      <div>
+        <div class="panel-title">Risk assessment</div>
+        <div class="score"><span id="score">0</span><span class="score-unit"> / 100</span></div>
+        <div class="meter"><div class="needle" id="needle"></div></div>
+        <div class="scale"><span>0</span><span>50</span><span>100</span></div>
+        <div class="group" id="group"></div>
+        <p class="rule" id="cutoff-note"></p>
+      </div>
+      <div>
+        <div class="panel-title">Risk factors</div>
+        <div id="factors"></div>
+      </div>
+      <div>
+        <div class="panel-title">Recommendation</div>
+        <ul id="recommendation"></ul>
+      </div>
+    </div>
+    <div id="notes"></div>
+    <p id="usedmodel" class="rule"></p>
+  </section>
+
+  <footer>
+    <p>Internal validation results: AUROC 0.792 (95% CI 0.725-0.855), sensitivity 0.824 and specificity 0.598 at the 0.50 cutoff.</p>
+    <p>The model was developed in a balanced 1:1 case-control sample, so the score ranks risk and is not an expected event rate in routine practice.</p>
+  </footer>
+</main>
+
+<script>
+"use strict";
+const MODELS = __MODEL_JSON__;
+
+const CYCLE_RISK_RANGE = [6, 8];
+const INTERVAL_RISK_THRESHOLD = 18;
+const BASOPHIL_RISK_THRESHOLD = 10;
+const CHANGE_RISK_THRESHOLD = 0;
+const HIGH_RISK_CUTOFF = 50;
+const MIN_CYCLE = 3, MAX_CYCLE = 40;
+const MAX_CONSECUTIVE_INTERVAL = 56;
+
+const MODEL_NOTE = {
+  absolute: "Scored with the absolute basophil count model, the final model of the manuscript.",
+  change: "Scored with the change in basophil count model, an exploratory post hoc model (AUROC 0.793, 95% CI 0.729-0.858). Treat its output as hypothesis-generating."
+};
+
+const RECOMMENDATION_HIGH = [
+  "Watch the patient closely during the infusion. Premedication does not rule out a reaction.",
+  "Keep watching after the infusion ends.",
+  "Consider further assessment before the next dose. Skin testing is one option."
+];
+const RECOMMENDATION_LOW = [
+  "The model does not flag this administration. Use your usual premedication and monitoring."
+];
+
+function treeMargin(tree, row) {
+  let node = 0;
+  while (tree.feature[node] >= 0) {
+    const value = row[tree.feature[node]];
+    if (value === null || Number.isNaN(value)) {
+      node = tree.missing[node];
+    } else {
+      node = value < tree.threshold[node] ? tree.left[node] : tree.right[node];
+    }
+  }
+  return tree.leaf[node];
+}
+
+function predictProbability(name, row) {
+  const model = MODELS[name];
+  let margin = model.base_margin;
+  for (const tree of model.trees) margin += treeMargin(tree, row);
+  const raw = 1 / (1 + Math.exp(-margin));
+  return 1 / (1 + Math.exp(model.calibration.a * raw + model.calibration.b));
+}
+
+function absoluteBasophilCount(wbc, basophilPct) {
+  return wbc * basophilPct * 10;
+}
+
+function parseDate(value) {
+  const match = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec((value || "").trim());
+  if (!match) return null;
+  const [year, month, day] = match.slice(1).map(Number);
+  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+  const stamp = Date.UTC(year, month - 1, day);
+  const back = new Date(stamp);
+  // Date.UTC rolls 2024-02-31 over into March, so compare the parts back.
+  if (back.getUTCFullYear() !== year || back.getUTCMonth() !== month - 1 || back.getUTCDate() !== day) {
+    return null;
+  }
+  return stamp;
+}
+
+const MONTH_NAMES = ["January", "February", "March", "April", "May", "June",
+  "July", "August", "September", "October", "November", "December"];
+const WEEKDAY_NAMES = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
+
+function pad(number) {
+  return String(number).padStart(2, "0");
+}
+
+function formatDate(stamp) {
+  const date = new Date(stamp);
+  return date.getUTCFullYear() + "-" + pad(date.getUTCMonth() + 1) + "-" + pad(date.getUTCDate());
+}
+
+function closeCalendar() {
+  const open = document.querySelector(".calendar");
+  if (open) open.remove();
+}
+
+function buildCalendar(input, shownYear, shownMonth) {
+  const chosen = parseDate(input.value);
+  const popup = document.createElement("div");
+  popup.className = "calendar";
+
+  const head = document.createElement("div");
+  head.className = "head";
+  const back = document.createElement("button");
+  back.type = "button";
+  back.className = "nav";
+  back.textContent = "\u2039";
+  back.setAttribute("aria-label", "Previous month");
+  const title = document.createElement("span");
+  title.textContent = MONTH_NAMES[shownMonth] + " " + shownYear;
+  const forward = document.createElement("button");
+  forward.type = "button";
+  forward.className = "nav";
+  forward.textContent = "\u203a";
+  forward.setAttribute("aria-label", "Next month");
+  head.append(back, title, forward);
+
+  const table = document.createElement("table");
+  const header = document.createElement("tr");
+  for (const name of WEEKDAY_NAMES) {
+    const cell = document.createElement("th");
+    cell.textContent = name;
+    header.append(cell);
+  }
+  const body = document.createElement("tbody");
+  body.append(header);
+
+  const firstWeekday = new Date(Date.UTC(shownYear, shownMonth, 1)).getUTCDay();
+  const start = Date.UTC(shownYear, shownMonth, 1 - firstWeekday);
+  for (let week = 0; week < 6; week++) {
+    const row = document.createElement("tr");
+    for (let day = 0; day < 7; day++) {
+      const stamp = start + (week * 7 + day) * 86400000;
+      const date = new Date(stamp);
+      const cell = document.createElement("td");
+      const pick = document.createElement("button");
+      pick.type = "button";
+      pick.textContent = String(date.getUTCDate());
+      if (date.getUTCMonth() !== shownMonth) pick.className = "other";
+      if (chosen === stamp) pick.className = "chosen";
+      pick.addEventListener("click", function () {
+        input.value = formatDate(stamp);
+        closeCalendar();
+        input.focus();
+      });
+      cell.append(pick);
+      row.append(cell);
+    }
+    body.append(row);
+  }
+  table.append(body);
+
+  const foot = document.createElement("div");
+  foot.className = "foot";
+  const today = document.createElement("button");
+  today.type = "button";
+  today.textContent = "Today";
+  today.addEventListener("click", function () {
+    const now = new Date();
+    input.value = formatDate(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
+    closeCalendar();
+    input.focus();
+  });
+  const clear = document.createElement("button");
+  clear.type = "button";
+  clear.textContent = "Clear";
+  clear.addEventListener("click", function () {
+    input.value = "";
+    closeCalendar();
+    input.focus();
+  });
+  foot.append(today, clear);
+
+  const step = function (event, months) {
+    // Without this the click would reach the document listener after the old
+    // popup has gone, which reads as a click outside and closes the calendar.
+    event.stopPropagation();
+    const moved = new Date(Date.UTC(shownYear, shownMonth + months, 1));
+    popup.replaceWith(buildCalendar(input, moved.getUTCFullYear(), moved.getUTCMonth()));
+  };
+  back.addEventListener("click", function (event) { step(event, -1); });
+  forward.addEventListener("click", function (event) { step(event, 1); });
+
+  popup.append(head, table, foot);
+  return popup;
+}
+
+function toggleCalendar(button) {
+  const field = button.parentElement;
+  const alreadyOpen = field.querySelector(".calendar");
+  closeCalendar();
+  if (alreadyOpen) return;
+  const input = document.getElementById(button.dataset.for);
+  const chosen = parseDate(input.value);
+  const shown = chosen === null ? new Date() : new Date(chosen);
+  const year = chosen === null ? shown.getFullYear() : shown.getUTCFullYear();
+  const month = chosen === null ? shown.getMonth() : shown.getUTCMonth();
+  field.append(buildCalendar(input, year, month));
+}
+
+for (const button of document.querySelectorAll(".calbtn")) {
+  button.addEventListener("click", function () { toggleCalendar(button); });
+}
+
+document.addEventListener("click", function (event) {
+  // A target already taken out of the page tells us nothing about where the
+  // click was, so leave the calendar alone.
+  if (!event.target.isConnected) return;
+  if (!event.target.closest(".datefield")) closeCalendar();
+});
+
+function typeDashes(event) {
+  const input = event.target;
+  if (event.inputType === "deleteContentBackward") return;
+  const digits = input.value.replace(/\D/g, "").slice(0, 8);
+  let text = digits.slice(0, 4);
+  if (digits.length > 4) text += "-" + digits.slice(4, 6);
+  if (digits.length > 6) text += "-" + digits.slice(6, 8);
+  input.value = text;
+}
+
+for (const id of ["admin", "prior"]) {
+  document.getElementById(id).addEventListener("input", typeDashes);
+}
+
+document.addEventListener("keydown", function (event) {
+  if (event.key === "Escape") closeCalendar();
+});
+
+function checkBloodCount(wbc, basophil, where) {
+  if (wbc === null || basophil === null) {
+    throw new Error("Enter the white blood cell count and basophil proportion " + where + ".");
+  }
+  if (!(wbc > 0) || wbc > 500) {
+    throw new Error("White blood cell count " + where + " must be between 0 and 500.");
+  }
+  if (basophil < 0 || basophil > 100) {
+    throw new Error("Basophil proportion " + where + " must be between 0 and 100%.");
+  }
+}
+
+function buildInput(form) {
+  const number = function (value) { return value === "" ? null : Number(value); };
+  const cycle = number(form.cycle);
+  const wbc = number(form.wbc);
+  const basophil = number(form.basophil);
+  const priorWbc = number(form.priorWbc);
+  const priorBasophil = number(form.priorBasophil);
+  const admin = parseDate(form.admin);
+  const prior = parseDate(form.prior);
+  let model = form.model;
+
+  if ((form.admin && admin === null) || (form.prior && prior === null)) {
+    throw new Error("Enter each date as YYYY-MM-DD, for example 2024-08-09.");
+  }
+  if (cycle === null || admin === null || prior === null) {
+    throw new Error("All fields are required.");
+  }
+  if (!Number.isInteger(cycle)) throw new Error("Cumulative cycle count must be a whole number.");
+  if (cycle < MIN_CYCLE) {
+    throw new Error("The model was developed for the third cycle onwards; enter 3 or more.");
+  }
+  if (cycle > MAX_CYCLE) throw new Error("Cumulative cycle count above 40 is not supported.");
+
+  const delta = Math.round((admin - prior) / 86400000);
+  if (delta < 1) throw new Error("The planned administration date must come after the previous one.");
+
+  const notes = [];
+  if (model === "change" && delta > MAX_CONSECUTIVE_INTERVAL) {
+    notes.push("The two administrations are " + delta + " days apart, which is more than the " +
+      MAX_CONSECUTIVE_INTERVAL + " days within which cycles are treated as consecutive. " +
+      "The change in basophil count is not meaningful here, so the absolute basophil count " +
+      "model was used instead.");
+    model = "absolute";
+  }
+
+  checkBloodCount(wbc, basophil, "for this cycle");
+  let priorBasocount = null;
+  if (model === "change") {
+    checkBloodCount(priorWbc, priorBasophil, "for the previous cycle");
+    priorBasocount = absoluteBasophilCount(priorWbc, priorBasophil);
+  }
+
+  const basocount = absoluteBasophilCount(wbc, basophil);
+  return {
+    n_chemo: cycle,
+    delta: delta,
+    basocount: basocount,
+    priorBasocount: priorBasocount,
+    change: priorBasocount === null ? null : basocount - priorBasocount,
+    model: model,
+    notes: notes
+  };
+}
+
+function factorRow(name, value, flagged, rule) {
+  const wrapper = document.createElement("div");
+  wrapper.className = "factor";
+  const label = document.createElement("div");
+  label.className = "name";
+  label.textContent = name;
+  const amount = document.createElement("div");
+  amount.className = "value " + (flagged ? "high" : "low");
+  amount.textContent = value;
+  const note = document.createElement("div");
+  note.className = "rule";
+  note.textContent = rule;
+  wrapper.append(label, amount, note);
+  return wrapper;
+}
+
+function render(input) {
+  const third = input.model === "absolute" ? input.basocount : input.change;
+  const probability = predictProbability(input.model, [input.n_chemo, input.delta, third]);
+  const score = Math.round(probability * 100);
+  const high = score > HIGH_RISK_CUTOFF;
+
+  document.getElementById("score").textContent = String(score);
+  document.getElementById("needle").style.left = "calc(" + score + "% - 1px)";
+
+  const group = document.getElementById("group");
+  group.textContent = high ? "High risk" : "Low risk";
+  group.className = "group " + (high ? "high" : "low");
+  document.getElementById("cutoff-note").textContent =
+    "A score above " + HIGH_RISK_CUTOFF + " points is classified as high risk.";
+
+  const factors = document.getElementById("factors");
+  factors.replaceChildren(
+    factorRow("Cumulative cycle", input.n_chemo + " cycles",
+      input.n_chemo >= CYCLE_RISK_RANGE[0] && input.n_chemo <= CYCLE_RISK_RANGE[1],
+      "risk range " + CYCLE_RISK_RANGE[0] + "-" + CYCLE_RISK_RANGE[1]),
+    factorRow("Dosing interval", input.delta + " days",
+      input.delta >= INTERVAL_RISK_THRESHOLD,
+      "risk range \u2265" + INTERVAL_RISK_THRESHOLD + " days"),
+    input.model === "absolute"
+      ? factorRow("Absolute basophil count", input.basocount.toFixed(1) + "/\u00b5L",
+          input.basocount >= BASOPHIL_RISK_THRESHOLD,
+          "risk range \u2265" + BASOPHIL_RISK_THRESHOLD + "/\u00b5L")
+      : factorRow("Change in basophil count",
+          (input.change > 0 ? "+" : "") + input.change.toFixed(1) + "/\u00b5L",
+          input.change >= CHANGE_RISK_THRESHOLD,
+          "risk range \u22650/\u00b5L, from " + input.priorBasocount.toFixed(1) +
+          " to " + input.basocount.toFixed(1) + "/\u00b5L")
+  );
+
+  const list = document.getElementById("recommendation");
+  list.replaceChildren();
+  for (const line of (high ? RECOMMENDATION_HIGH : RECOMMENDATION_LOW)) {
+    const item = document.createElement("li");
+    item.textContent = line;
+    list.append(item);
+  }
+
+  const notes = document.getElementById("notes");
+  notes.replaceChildren();
+  for (const text of input.notes) {
+    const box = document.createElement("div");
+    box.className = "warn";
+    box.textContent = text;
+    notes.append(box);
+  }
+
+  document.getElementById("usedmodel").textContent = MODEL_NOTE[input.model];
+  document.getElementById("output").classList.remove("hidden");
+  document.getElementById("output").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+function chosenModel() {
+  return document.querySelector('input[name="model"]:checked').value;
+}
+
+function applyModel() {
+  const name = chosenModel();
+  const needsPrevious = name === "change";
+  document.querySelector(".grid").classList.toggle("single", !needsPrevious);
+  for (const id of ["priorwbc", "priorbasophil"]) {
+    const field = document.getElementById(id);
+    field.disabled = !needsPrevious;
+    if (!needsPrevious) field.value = "";
+  }
+}
+
+function showPriorCycle() {
+  const cycle = Number(document.getElementById("cycle").value);
+  const previous = document.getElementById("priorcycle");
+  previous.textContent =
+    Number.isInteger(cycle) && cycle > 1 ? (cycle - 1) + " cycles" : "\u2014";
+}
+
+for (const radio of document.querySelectorAll('input[name="model"]')) {
+  radio.addEventListener("change", applyModel);
+}
+document.getElementById("cycle").addEventListener("input", showPriorCycle);
+applyModel();
+showPriorCycle();
+
+document.getElementById("predictors").addEventListener("submit", function (event) {
+  event.preventDefault();
+  const error = document.getElementById("error");
+  error.textContent = "";
+  const form = {
+    cycle: document.getElementById("cycle").value.trim(),
+    admin: document.getElementById("admin").value,
+    prior: document.getElementById("prior").value,
+    wbc: document.getElementById("wbc").value.trim(),
+    basophil: document.getElementById("basophil").value.trim(),
+    priorWbc: document.getElementById("priorwbc").value.trim(),
+    priorBasophil: document.getElementById("priorbasophil").value.trim(),
+    model: chosenModel()
+  };
+  try {
+    render(buildInput(form));
+  } catch (failure) {
+    document.getElementById("output").classList.add("hidden");
+    error.textContent = failure.message;
+  }
+});
+</script>
+</body>
+</html>
